@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2次方程式・解を見抜け！ Ver.2</title>
+<style>
+:root{--ink:#172033;--blue:#2563eb;--green:#15803d;--red:#dc2626;--purple:#7c3aed;--bg:#eef3f8;--line:#cbd5e1}
+*{box-sizing:border-box}
+body{margin:0;padding:8px;background:var(--bg);font-family:Meiryo,"Hiragino Kaku Gothic ProN",sans-serif;color:var(--ink);text-align:center}
+main{max-width:820px;margin:auto;padding:14px;background:#fff;border-radius:18px;box-shadow:0 8px 28px #1720331c}
+h1{margin:4px;font-size:clamp(25px,6vw,42px)}
+.lead{max-width:700px;margin:9px auto;padding:10px;border:3px solid #60a5fa;border-radius:12px;background:#eff6ff;font-weight:800;line-height:1.55}
+.stats{margin:10px;font-size:17px}.paused{color:var(--purple);font-weight:900}.best{color:#9f1239;font-weight:900}
+.problem{max-width:710px;margin:15px auto;padding:20px 10px;border:4px double #334155;border-radius:14px;background:#fffdf5}
+.problem-label{margin-bottom:8px;color:#475569;font-weight:800}.formula{font-family:"Cambria Math","STIX Two Math","Times New Roman",serif;font-size:clamp(28px,8vw,52px);font-weight:700;color:#111827}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:11px;max-width:710px;margin:14px auto}.choice{position:relative;min-height:82px;padding:13px 10px 13px 48px;border:3px solid var(--line);border-radius:12px;background:#fff;color:#111827;font:700 clamp(21px,5vw,31px) "Cambria Math","STIX Two Math","Times New Roman",serif;cursor:pointer}.choice:hover{border-color:#60a5fa;background:#f8fbff}.choice:focus-visible{outline:4px solid #93c5fd;outline-offset:2px}.choice.correct{border-color:var(--green);background:#ecfdf5;color:#166534}.choice.wrong{border-color:var(--red);background:#fff1f2;color:#991b1b}.choice.locked{cursor:default}.badge{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:29px;height:29px;border-radius:50%;display:grid;place-items:center;background:#172033;color:#fff;font:800 16px Meiryo,sans-serif}
+button,.portal{display:inline-block;margin:8px;padding:10px 20px;border:0;border-radius:9px;background:var(--purple);color:#fff;font:900 18px Meiryo,sans-serif;text-decoration:none;cursor:pointer}.retry{background:var(--green)}.portal{background:var(--blue)}.hidden{display:none!important}
+#feedback{max-width:710px;min-height:96px;margin:10px auto;padding:12px;border-radius:12px;line-height:1.65;text-align:left}.ok{background:#ecfdf5;color:#166534;border:1px solid #86efac}.ng{background:#fff1f2;color:#9f1239;border:1px solid #fda4af}.explain{display:block;margin-top:8px;padding:8px;border-radius:8px;background:#ffffffa8;color:#172033;text-align:center;font-size:18px}
+.result{max-width:680px;margin:14px auto;padding:16px;background:#f0f9ff;border:2px solid #7dd3fc;border-radius:14px;font-size:20px;line-height:1.65}
+@media(max-width:540px){body{padding:4px}main{padding:8px}.choices{gap:7px}.choice{min-height:72px;padding:10px 5px 10px 39px}.badge{left:6px;width:25px;height:25px;font-size:14px}.stats,#feedback{font-size:14px}}
+</style>
+</head>
+<body><main>
+<h1>2次方程式・解を見抜け！</h1>
+<div class="lead">正しい解を4つの選択肢から選ぼう。<br>因数のプラス・マイナスと、平方根の±に注目！</div>
+<div class="stats">問題 <span id="questionNo">1</span>/5 ｜ 正解数 <span id="score">0</span> ｜ 正答率 <span id="rate">0.0</span>% ｜ 時間 <span id="time">0.0</span>秒 <span id="paused" class="paused hidden">（停止中）</span><br><span class="best">最高記録 <span id="best">記録なし</span></span></div>
+<section id="problem" class="problem"><div class="problem-label">次の2次方程式を解こう。</div><div id="formula" class="formula"></div></section>
+<div id="choices" class="choices"></div>
+<button id="next" class="hidden" type="button">次の問題へ</button>
+<div id="feedback" aria-live="polite"></div>
+<div id="result" class="result hidden"></div>
+<button id="retry" class="retry" type="button">もう一度挑戦</button>
+<br><a class="portal" href="https://mathmachine0725.github.io/Math_portal/index.html">← ポータルサイトへ戻る</a>
+</main>
+<script>
+(()=>{'use strict';
+const TOTAL=5,LETTERS=['A','B','C','D'];
+const SQUARES=[4,9,16,25,36,49,64,81];
+const NON_SQUARES=[2,3,5,7,11,13,15,17,19,20];
+const BEST_KEY='quadraticEquationChoiceBest_v1';
+let plan=[],question=1,score=0,locked=false,finished=false,current=null,options=[],elapsed=0,since=0,running=false,timer=null;
+const by=id=>document.getElementById(id),choicesEl=by('choices');
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function signedFactor(n){return n>0?`(x − ${n})`:`(x + ${-n})`}
+function pairText(x,y){return`x ＝ ${x}，${y}`}
+function rootText(n,pm,radical){const prefix=pm?'±':'';return`x ＝ ${prefix}${radical?'√':''}${n}`}
+function key(o){return o.key}
+function makePlan(){return shuffle(['factor','factor','square','square',Math.random()<.5?'factor':'square'])}
+function makeFactor(){let r1,r2;do{r1=(Math.random()<.5?1:-1)*(1+Math.floor(Math.random()*9));r2=(Math.random()<.5?1:-1)*(1+Math.floor(Math.random()*9))}while(Math.abs(r1)===Math.abs(r2));const abs1=Math.abs(r1),abs2=Math.abs(r2);const combos=[[abs1,abs2],[abs1,-abs2],[-abs1,abs2],[-abs1,-abs2]];const correctKey=`${r1},${r2}`;return{type:'factor',r1,r2,formula:`${signedFactor(r1)}${signedFactor(r2)} ＝ 0`,options:shuffle(combos.map(v=>({text:pairText(v[0],v[1]),key:`${v[0]},${v[1]}`,v}))),correctKey}}
+function makeSquare(){const pool=Math.random()<.5?SQUARES:NON_SQUARES,n=pool[Math.floor(Math.random()*pool.length)],isSquare=SQUARES.includes(n),root=isSquare?Math.sqrt(n):n;const correctKey='pm-root';return{type:'square',n,isSquare,root,formula:`x² ＝ ${n}`,options:shuffle([{text:rootText(n,false,false),key:'plain'},{text:rootText(n,true,false),key:'pm-plain'},{text:isSquare?`x ＝ ±${root}`:rootText(n,true,true),key:'pm-root'},{text:isSquare?`x ＝ ${root}`:rootText(n,false,true),key:'root'}]),correctKey}}
+function now(){return elapsed+(running?performance.now()-since:0)}function renderTime(){time.textContent=(now()/1000).toFixed(1)}function startClock(){if(!running&&!finished){since=performance.now();running=true;paused.classList.add('hidden')}}function stopClock(){if(running){elapsed+=performance.now()-since;running=false;renderTime();paused.classList.remove('hidden')}}
+function loadBest(){try{const b=JSON.parse(localStorage.getItem(BEST_KEY));return b&&Number.isFinite(b.score)&&Number.isFinite(b.time)?b:null}catch{return null}}function showBest(){const b=loadBest();best.textContent=b?`${b.score}問正解／${b.time.toFixed(1)}秒`:'記録なし'}function updateBest(s,t){const b=loadBest(),isNew=!b||s>b.score||(s===b.score&&t<b.time);if(isNew)try{localStorage.setItem(BEST_KEY,JSON.stringify({score:s,time:t}))}catch{}showBest();return isNew}
+function renderQuestion(){current=plan[question-1]==='factor'?makeFactor():makeSquare();formula.textContent=current.formula;options=current.options;locked=false;feedback.textContent='';feedback.className='';next.classList.add('hidden');choicesEl.innerHTML='';options.forEach((o,i)=>{const b=document.createElement('button');b.type='button';b.className='choice';b.innerHTML=`<span class="badge">${LETTERS[i]}</span>${o.text}`;b.onclick=()=>judge(i);choicesEl.appendChild(b)})}
+function factorFeedback(o){const [x,y]=o.v,a=x===current.r1,b=y===current.r2,parts=[];if(a&&!b)parts.push(`<b>おしい！x＝${current.r1}は合っています！</b>`);if(!a&&b)parts.push(`<b>おしい！x＝${current.r2}は合っています！</b>`);if(!a)parts.push(`${signedFactor(current.r1)}＝0 から、x＝${current.r1}です。`);if(!b)parts.push(`${signedFactor(current.r2)}＝0 から、x＝${current.r2}です。`);parts.push('カッコの中の数と、解のプラス・マイナスは逆になります。');return parts.join('<br>')}
+function squareFeedback(o){if(o.key==='root')return current.isSquare?`<b>おしい！${current.root}までは合っています！</b><br>2乗して${current.n}になる数は、${current.root}と−${current.root}の2つあるので、±が必要です。`:`<b>おしい！√を付けるところは合っています！</b><br>2乗して${current.n}になる数は、プラスとマイナスの2つあるので、±が必要です。`;if(o.key==='pm-plain')return`<b>おしい！±を付けるところは合っています！</b><br>x²＝${current.n}では、${current.n}の平方根を求めます。${current.isSquare?`√${current.n}＝${current.root}です。`:'√が必要です。'}`;return current.isSquare?`x²＝${current.n}は、2乗して${current.n}になる数を求める問題です。<br>正解はx＝±${current.root}です。`:`x²＝${current.n}は、2乗して${current.n}になる数を求める問題です。<br>±と√の両方を使います。`}
+function solution(){if(current.type==='factor')return`${signedFactor(current.r1)}＝0 または ${signedFactor(current.r2)}＝0<br>したがって、${pairText(current.r1,current.r2)}`;const simple=current.isSquare?` ＝ ±${Math.sqrt(current.n)}`:'';return`x ＝ ±√${current.n}${simple}`}
+function judge(i){if(locked||finished)return;locked=true;stopClock();const o=options[i],ok=key(o)===current.correctKey,buttons=[...document.querySelectorAll('.choice')],ci=options.findIndex(x=>key(x)===current.correctKey);buttons.forEach(b=>b.classList.add('locked'));buttons[ci].classList.add('correct');if(!ok)buttons[i].classList.add('wrong');if(ok)score++;by('score').textContent=score;rate.textContent=(score/question*100).toFixed(1);feedback.className=ok?'ok':'ng';feedback.innerHTML=ok?`<b>正解！</b><span class="explain">${solution()}</span>`:`<b>不正解…</b><br>${current.type==='factor'?factorFeedback(o):squareFeedback(o)}<span class="explain">正解：${solution()}</span>`;if(question===TOTAL)finish();else next.classList.remove('hidden')}
+next.onclick=()=>{question++;questionNo.textContent=question;startClock();renderQuestion();problem.scrollIntoView({behavior:'smooth',block:'start'})};
+function finish(){finished=true;clearInterval(timer);const sec=now()/1000,isNew=updateBest(score,sec);let msg=score===5?'全問正解！2次方程式はカンペキ！！':score===4?'おしい！あとひといき！':score>=2?'もっといける！プラス・マイナスを確認しよう！':score===1?'1つできたら全部できるハズ！':'まずは、式を0にする数を考えてみよう！';if(score===5&&sec<=15)msg+='<br>速きこと，風のごとし……！2次方程式スピードマスター！';else if(score===5&&sec<=25)msg+='<br>疾風迅雷の2次方程式マスター！';result.innerHTML=`<b>5問チャレンジ結果</b><br>${score}/5問正解<br>解答時間 ${sec.toFixed(1)}秒${isNew?'<br><b>★ 最高記録を更新！ ★</b>':''}<br><br><b>${msg}</b>`;result.classList.remove('hidden')}
+function start(){plan=makePlan();question=1;score=0;locked=false;finished=false;elapsed=0;since=performance.now();running=true;questionNo.textContent='1';by('score').textContent='0';rate.textContent='0.0';time.textContent='0.0';paused.classList.add('hidden');result.classList.add('hidden');clearInterval(timer);timer=setInterval(renderTime,100);showBest();renderQuestion();window.scrollTo({top:0,behavior:'smooth'})}
+retry.onclick=start;start();
+})();
+</script>
+</body>
+</html>
